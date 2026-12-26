@@ -7,7 +7,9 @@ Built to hand to a non-technical client: one admin menu, one button, backups sto
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777BB4?style=flat&logo=php&logoColor=white)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759B?style=flat&logo=wordpress&logoColor=white)
 ![License](https://img.shields.io/badge/License-GPLv2-blue?style=flat)
-![Version](https://img.shields.io/badge/version-1.1.0-green?style=flat)
+![Version](https://img.shields.io/badge/version-1.2.0-green?style=flat)
+
+Published on WordPress.org: <https://wordpress.org/plugins/takumi-vault/>
 
 ![Takumi Vault dashboard: last backup, schedule and backup destination](docs/images/dashboard.png)
 
@@ -23,7 +25,7 @@ Most backup plugins either push you toward a paid cloud tier or expose enough op
 
 - **One-click manual backup** — database, files, or both.
 - **One-click restore** from any saved backup.
-- **Scheduled automatic backups** — daily, weekly or monthly, via WP-Cron.
+- **Scheduled automatic backups** — daily, weekly or monthly, at a time of day you choose, via WP-Cron.
 - **Backup history** with optional per-backup notes, so "before the theme change" is findable later.
 - **Download** any backup to your own machine.
 - **Generation management** — old backups pruned automatically to a configured count.
@@ -64,14 +66,14 @@ Admin actions are capability- and nonce-checked; paths are validated before any 
 
 ## Installation
 
-1. Upload the `takumi-vault` folder to `/wp-content/plugins/`.
+1. In the admin screen, go to **Plugins › Add New Plugin**, search for `Takumi Vault` and install it. Updates then arrive through WordPress, including automatic updates. (Or upload the `takumi-vault` folder to `/wp-content/plugins/`.)
 2. Activate via **Plugins › Installed Plugins**.
 3. Open **Takumi Vault** in the admin menu.
 4. Optionally adjust the backup directory and schedule under **Takumi Vault › Settings**.
 
 ## Requirements & FAQ
 
-**Where are backups stored?** By default in a `_backup` directory one level above the WordPress install — outside the web root. Configurable in Settings.
+**Where are backups stored?** By default in a `_backup-` directory with a random suffix, one level above the WordPress install — outside the web root. If a test request can reach it over the web, the plugin refuses to use it. Configurable in Settings, where your own path is checked the same way.
 
 **Does it need `mysqldump`, SSH or WP-CLI?** No. Everything is PHP and the
 WordPress API. `exec()`, `shell_exec()` and friends are never called, so the
@@ -93,6 +95,8 @@ the site.
 asked to do more than it can finish.
 
 ## Changelog
+
+**1.2.0** — Scheduled backups run at a time of day you choose; the dashboard links straight to the schedule.
 
 **1.1.0** — WP-CLI commands: `backup`, `restore`, `undo`, `list`, `check`.
 
