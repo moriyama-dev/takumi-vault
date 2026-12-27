@@ -11,7 +11,8 @@
  *   safety   dump the current database, unconditionally
  *   import   load everything under a temporary prefix
  *   swap     one RENAME TABLE, which is near-instant and atomic
- *   finalise keep the site reachable and record what happened
+ *   finalise put the foreign keys back, keep the site reachable and record
+ *            what happened
  *
  * Nothing touches a live table until the import has completely succeeded. A
  * failure at any earlier point leaves the site exactly as it was and costs
@@ -528,9 +529,14 @@ class TKVault_DB_Restore {
 				continue;
 			}
 
-			$rewritten = self::rewrite( $statement, $map );
+			// Foreign keys wait until the tables are live; see split_constraints().
+			$split     = self::split_constraints( $statement );
+			$rewritten = self::rewrite( $split['sql'], $map );
 			if ( '' === $rewritten ) {
 				continue;
+			}
+			if ( $split['foreign_keys'] ) {
+				$state['foreign_keys'][ $split['table'] ] = $split['foreign_keys'];
 			}
 
 			self::assert_temp_only( $rewritten, $map );
@@ -540,12 +546,14 @@ class TKVault_DB_Restore {
 			$wpdb->suppress_errors( false );
 
 			if ( false === $ok ) {
+				// Read first: the clean-up below runs queries of its own.
+				$error = $wpdb->last_error;
 				self::drop_temp_tables( $map );
 				throw new TKVault_Job_Fatal(
 					sprintf(
 						/* translators: 1: database error, 2: first part of the failing statement */
 						esc_html__( 'The restore stopped on a statement the database rejected: %1$s (%2$s). Nothing was changed; the temporary tables have been removed.', 'takumi-vault' ),
-						esc_html( $wpdb->last_error ),
+						esc_html( $error ),
 						esc_html( substr( $rewritten, 0, 120 ) )
 					)
 				);
@@ -588,6 +596,12 @@ class TKVault_DB_Restore {
 			1
 		);
 
+		// Only table definitions carry references. A post that quotes SQL can
+		// contain the same words, and its text must come back unchanged.
+		if ( ! preg_match( '/^\s*(?:CREATE|ALTER)\s+TABLE\b/i', $sql ) ) {
+			return $sql;
+		}
+
 		// Foreign keys inside a CREATE TABLE must follow the tables they point
 		// at, or the temporary copy would reference the live one.
 		return preg_replace_callback(
@@ -597,6 +611,214 @@ class TKVault_DB_Restore {
 			},
 			$sql
 		);
+	}
+
+	/**
+	 * Take the foreign keys out of a CREATE TABLE statement.
+	 *
+	 * MySQL requires the name of a foreign key to be unique in the whole
+	 * database, and the live table still holds it while the temporary copy is
+	 * being built. The keys are set aside here and added under their own names
+	 * once the live table has been moved out of the way.
+	 *
+	 * MySQL 8.0.16 and later apply the same rule to CHECK constraints. Those
+	 * are kept but lose their name, and the server gives them one derived from
+	 * the table.
+	 *
+	 * The dump holds SHOW CREATE TABLE output, which puts each constraint on a
+	 * line of its own and escapes line breaks inside comments and defaults.
+	 *
+	 * @return array{sql: string, table: string, foreign_keys: string[]}
+	 */
+	public static function split_constraints( $sql ) {
+		$result = array(
+			'sql'          => $sql,
+			'table'        => '',
+			'foreign_keys' => array(),
+		);
+
+		if ( ! preg_match( '/^\s*CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+`((?:[^`]|``)+)`/i', $sql, $m ) ) {
+			return $result;
+		}
+		$result['table'] = str_replace( '``', '`', $m[1] );
+
+		$lines   = explode( "\n", $sql );
+		$kept    = array();
+		$changed = false;
+		$closed  = false;
+
+		foreach ( $lines as $line ) {
+			if ( ! $closed && preg_match( '/^\s*CONSTRAINT\s+`(?:[^`]|``)+`\s+FOREIGN\s+KEY\b/i', $line ) ) {
+				$result['foreign_keys'][] = rtrim( trim( $line ), ',' );
+				$changed                  = true;
+				continue;
+			}
+
+			if ( ! $closed && ! self::is_mariadb() && preg_match( '/^\s*CONSTRAINT\s+`(?:[^`]|``)+`\s+(CHECK\b.*)$/i', $line, $m ) ) {
+				$line    = '  ' . $m[1];
+				$changed = true;
+			}
+
+			if ( ! $closed && $kept && 0 === strpos( $line, ')' ) ) {
+				// The last definition must not end in a comma.
+				$last          = count( $kept ) - 1;
+				$kept[ $last ] = rtrim( $kept[ $last ], ", \r" );
+				$closed        = true;
+			}
+
+			$kept[] = $line;
+		}
+
+		if ( $changed ) {
+			$result['sql'] = implode( "\n", $kept );
+		}
+
+		return $result;
+	}
+
+	private static function is_mariadb() {
+		global $wpdb;
+		static $mariadb = null;
+
+		if ( null === $mariadb ) {
+			$mariadb = false !== stripos( (string) $wpdb->get_var( 'SELECT VERSION()' ), 'mariadb' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		return $mariadb;
+	}
+
+	/**
+	 * The foreign keys a table has now, by name.
+	 *
+	 * @return array<string, string> Constraint name to the clause that defines it.
+	 */
+	private static function foreign_keys( $table ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row( 'SHOW CREATE TABLE ' . TKVault_DB_Dump::ident( $table ), ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		if ( ! $row || ! isset( $row[1] ) ) {
+			return array();
+		}
+
+		$split = self::split_constraints( $row[1] );
+		return self::by_name( $split['foreign_keys'] );
+	}
+
+	/**
+	 * Index foreign key clauses by the name in them.
+	 */
+	private static function by_name( array $clauses ) {
+		$named = array();
+		foreach ( $clauses as $clause ) {
+			if ( preg_match( '/^CONSTRAINT\s+`((?:[^`]|``)+)`/i', $clause, $m ) ) {
+				$named[ str_replace( '``', '`', $m[1] ) ] = $clause;
+			}
+		}
+		return $named;
+	}
+
+	/**
+	 * Constraint names come from the server and may hold characters that are
+	 * not accepted in table names here, such as a dash.
+	 */
+	private static function quote_name( $name ) {
+		return '`' . str_replace( '`', '``', $name ) . '`';
+	}
+
+	/**
+	 * Foreign keys that point at the given tables from any other table.
+	 *
+	 * The server rewrites such a key when the table it points at is renamed,
+	 * so a table added after the backup would end up tied to the displaced
+	 * copy instead of the live one.
+	 *
+	 * @return array<string, string[]> Table name to clauses.
+	 */
+	private static function keys_from_outside( array $tables ) {
+		global $wpdb;
+
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			'SELECT DISTINCT TABLE_NAME AS child, REFERENCED_TABLE_NAME AS parent FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_SCHEMA = DATABASE()'
+		);
+
+		$keys = array();
+		foreach ( (array) $rows as $row ) {
+			if ( ! in_array( $row->parent, $tables, true ) || in_array( $row->child, $tables, true ) ) {
+				continue;
+			}
+			if ( substr( $row->child, -strlen( self::OLD_SUFFIX ) ) === self::OLD_SUFFIX ) {
+				continue; // A copy displaced by an earlier restore.
+			}
+			$keys[ $row->child ] = array_values( self::foreign_keys( $row->child ) );
+		}
+		return $keys;
+	}
+
+	/**
+	 * Remove every foreign key from a table.
+	 *
+	 * @return bool Whether none are left.
+	 */
+	private static function drop_foreign_keys( $table ) {
+		global $wpdb;
+
+		$ok = true;
+		foreach ( array_keys( self::foreign_keys( $table ) ) as $name ) {
+			$ok = false !== $wpdb->query( 'ALTER TABLE ' . TKVault_DB_Dump::ident( $table ) . ' DROP FOREIGN KEY ' . self::quote_name( $name ) ) && $ok; // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		}
+		return $ok;
+	}
+
+	/**
+	 * Give each table the foreign keys it is meant to have.
+	 *
+	 * Safe to repeat: a key that is already right is left alone, so a request
+	 * that was cut short can be run again.
+	 *
+	 * @param array<string, string[]> $wanted Table name to clauses.
+	 * @return string[] Tables whose keys could not all be set.
+	 */
+	private static function set_foreign_keys( array $wanted ) {
+		global $wpdb;
+
+		$failed = array();
+		foreach ( $wanted as $table => $clauses ) {
+			if ( ! self::table_exists( $table ) ) {
+				continue;
+			}
+
+			$current = self::foreign_keys( $table );
+			$ident   = TKVault_DB_Dump::ident( $table );
+
+			foreach ( self::by_name( $clauses ) as $name => $clause ) {
+				if ( isset( $current[ $name ] ) ) {
+					if ( $current[ $name ] === $clause ) {
+						continue;
+					}
+					$wpdb->query( "ALTER TABLE {$ident} DROP FOREIGN KEY " . self::quote_name( $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+				}
+				if ( false === $wpdb->query( "ALTER TABLE {$ident} ADD {$clause}" ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+					$failed[] = $table;
+				}
+			}
+		}
+
+		return array_values( array_unique( $failed ) );
+	}
+
+	/**
+	 * Turn foreign key checks off or back on for this connection.
+	 *
+	 * Off while keys are being moved about: the data is already consistent,
+	 * and checking it again would lock and read whole tables.
+	 */
+	private static function check_foreign_keys( $on ) {
+		global $wpdb;
+
+		if ( $on ) {
+			$wpdb->query( 'SET SESSION FOREIGN_KEY_CHECKS=1' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		} else {
+			$wpdb->query( 'SET SESSION FOREIGN_KEY_CHECKS=0' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 	}
 
 	/**
@@ -642,6 +864,9 @@ class TKVault_DB_Restore {
 		$pairs  = array();
 		$olds   = array();
 
+		self::check_foreign_keys( false );
+		$outside = self::keys_from_outside( array_keys( $map ) );
+
 		foreach ( $map as $live => $temp ) {
 			if ( ! self::table_exists( $temp ) ) {
 				throw new TKVault_Job_Fatal(
@@ -666,6 +891,9 @@ class TKVault_DB_Restore {
 					'old'      => $old,
 					'original' => $live,
 					'created'  => time(),
+					// As they are before the rename, so that undo can
+					// put the same keys back under the same names.
+					'foreign_keys' => array_values( self::foreign_keys( $live ) ),
 				);
 			}
 
@@ -695,8 +923,9 @@ class TKVault_DB_Restore {
 		// swap displaced can be undone.
 		update_option( self::OPTION_OLD_TABLES, $olds, false );
 
-		$state['phase'] = 'finalise';
-		$state['olds']  = $olds;
+		$state['phase']        = 'finalise';
+		$state['olds']         = $olds;
+		$state['foreign_keys'] = array_merge( isset( $state['foreign_keys'] ) ? $state['foreign_keys'] : array(), $outside );
 
 		return array(
 			'state'     => $state,
@@ -712,6 +941,26 @@ class TKVault_DB_Restore {
 		global $wpdb;
 
 		wp_cache_flush();
+
+		// The names are free again once the displaced tables let go of them.
+		if ( ! empty( $state['foreign_keys'] ) || array_filter( wp_list_pluck( (array) $state['olds'], 'foreign_keys' ) ) ) {
+			self::check_foreign_keys( false );
+			$wpdb->suppress_errors( true );
+			foreach ( $state['olds'] as $entry ) {
+				self::drop_foreign_keys( $entry['old'] );
+			}
+			$failed = self::set_foreign_keys( $state['foreign_keys'] );
+			$wpdb->suppress_errors( false );
+			self::check_foreign_keys( true );
+
+			if ( $failed ) {
+				$state['warnings'][] = sprintf(
+					/* translators: %s: comma-separated table names */
+					__( 'The data was restored, but the foreign keys of these tables could not be put back: %s. The site works without them; the plugin they belong to may need to be reactivated.', 'takumi-vault' ),
+					implode( ', ', $failed )
+				);
+			}
+		}
 
 		// A backup from another address would otherwise send every visitor,
 		// and the administrator, to a domain this install does not answer on.
@@ -748,11 +997,15 @@ class TKVault_DB_Restore {
 	private static function drop_temp_tables( array $map ) {
 		global $wpdb;
 
+		self::check_foreign_keys( false );
+
 		foreach ( $map as $temp ) {
 			if ( self::table_exists( $temp ) ) {
 				$wpdb->query( 'DROP TABLE ' . TKVault_DB_Dump::ident( $temp ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 			}
 		}
+
+		self::check_foreign_keys( true );
 	}
 
 	/**
@@ -789,6 +1042,7 @@ class TKVault_DB_Restore {
 		// hand, or a list inherited from a restored wp_options - must not be
 		// able to block putting the rest back.
 		$pairs   = array();
+		$keys    = array();
 		$skipped = array();
 
 		foreach ( $olds as $entry ) {
@@ -799,7 +1053,8 @@ class TKVault_DB_Restore {
 			if ( self::table_exists( $entry['original'] ) ) {
 				$pairs[] = TKVault_DB_Dump::ident( $entry['original'] ) . ' TO ' . TKVault_DB_Dump::ident( $entry['original'] . '_undone' );
 			}
-			$pairs[] = TKVault_DB_Dump::ident( $entry['old'] ) . ' TO ' . TKVault_DB_Dump::ident( $entry['original'] );
+			$pairs[]                    = TKVault_DB_Dump::ident( $entry['old'] ) . ' TO ' . TKVault_DB_Dump::ident( $entry['original'] );
+			$keys[ $entry['original'] ] = isset( $entry['foreign_keys'] ) ? $entry['foreign_keys'] : array();
 		}
 
 		if ( ! $pairs ) {
@@ -809,11 +1064,15 @@ class TKVault_DB_Restore {
 			);
 		}
 
+		self::check_foreign_keys( false );
+		$keys = array_merge( $keys, self::keys_from_outside( array_keys( $keys ) ) );
+
 		$wpdb->suppress_errors( true );
 		$ok = $wpdb->query( 'RENAME TABLE ' . implode( ', ', $pairs ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 		$wpdb->suppress_errors( false );
 
 		if ( false === $ok ) {
+			self::check_foreign_keys( true );
 			return new WP_Error( 'tkvault_undo_failed', $wpdb->last_error );
 		}
 
@@ -822,6 +1081,11 @@ class TKVault_DB_Restore {
 				$wpdb->query( 'DROP TABLE ' . TKVault_DB_Dump::ident( $entry['original'] . '_undone' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 			}
 		}
+
+		$wpdb->suppress_errors( true );
+		self::set_foreign_keys( array_filter( $keys ) );
+		$wpdb->suppress_errors( false );
+		self::check_foreign_keys( true );
 
 		delete_option( self::OPTION_OLD_TABLES );
 		wp_cache_flush();
@@ -852,6 +1116,7 @@ class TKVault_DB_Restore {
 		$olds   = (array) get_option( self::OPTION_OLD_TABLES, array() );
 		$keep   = array();
 
+		self::check_foreign_keys( false );
 		foreach ( $olds as $entry ) {
 			if ( (int) $entry['created'] > $cutoff ) {
 				$keep[] = $entry;
@@ -861,6 +1126,7 @@ class TKVault_DB_Restore {
 				$wpdb->query( 'DROP TABLE ' . TKVault_DB_Dump::ident( $entry['old'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 			}
 		}
+		self::check_foreign_keys( true );
 
 		if ( $keep ) {
 			update_option( self::OPTION_OLD_TABLES, $keep, false );

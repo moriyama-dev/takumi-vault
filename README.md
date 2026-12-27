@@ -7,7 +7,7 @@ Built to hand to a non-technical client: one admin menu, one button, backups sto
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777BB4?style=flat&logo=php&logoColor=white)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759B?style=flat&logo=wordpress&logoColor=white)
 ![License](https://img.shields.io/badge/License-GPLv2-blue?style=flat)
-![Version](https://img.shields.io/badge/version-1.2.0-green?style=flat)
+![Version](https://img.shields.io/badge/version-1.2.1-green?style=flat)
 
 Published on WordPress.org: <https://wordpress.org/plugins/takumi-vault/>
 
@@ -95,6 +95,8 @@ the site.
 asked to do more than it can finish.
 
 ## Changelog
+
+**1.2.1** — Database restores work on sites whose tables have foreign keys, such as those of WooCommerce or Download Monitor; the keys keep their names through a restore and an undo.
 
 **1.2.0** — Scheduled backups run at a time of day you choose; the dashboard links straight to the schedule.
 

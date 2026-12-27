@@ -299,6 +299,114 @@ c( 'live data untouched', (int) $wpdb->get_var( 'SELECT COUNT(*) FROM wp_tkv_dat
 c( 'job is cancelled', TKVault_Jobs::get( $job['id'] )->status, 'cancelled' );
 
 /* ================================================================= */
+echo "\n=== 15. foreign keys ===\n";
+
+function foreign_keys_of( $table ) {
+	global $wpdb;
+	$row = $wpdb->get_row( "SHOW CREATE TABLE {$table}", ARRAY_N );
+	preg_match_all( '/CONSTRAINT `([^`]+)` FOREIGN KEY .*? REFERENCES `([^`]+)`[^,\n]*/', $row[1], $m, PREG_SET_ORDER );
+	$out = array();
+	foreach ( $m as $one ) {
+		$out[ $one[1] ] = $one[2];
+	}
+	ksort( $out );
+	return $out;
+}
+
+function drop_fk_fixtures() {
+	global $wpdb;
+	$wpdb->query( 'SET FOREIGN_KEY_CHECKS=0' );
+	foreach ( array( 'wp_tkv_late', 'wp_tkv_item', 'wp_tkv_customer', 'wp_tkv_order' ) as $t ) {
+		$wpdb->query( "DROP TABLE IF EXISTS {$t}" );
+	}
+	$wpdb->query( 'SET FOREIGN_KEY_CHECKS=1' );
+}
+
+drop_fk_fixtures();
+$quote = 'Copy this: CONSTRAINT `x` FOREIGN KEY (`a`) REFERENCES `wp_tkv_order` (`id`)';
+$wpdb->query( "CREATE TABLE wp_tkv_order (id INT UNSIGNED NOT NULL PRIMARY KEY, parent INT UNSIGNED NULL, note TEXT, KEY parent (parent), CONSTRAINT `fk-self` FOREIGN KEY (parent) REFERENCES wp_tkv_order (id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" );
+$wpdb->query( "CREATE TABLE wp_tkv_customer (order_id INT UNSIGNED NOT NULL, name VARCHAR(50) COMMENT 'a, b)', PRIMARY KEY (order_id), CONSTRAINT fk_tkv_customer FOREIGN KEY (order_id) REFERENCES wp_tkv_order (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" );
+$wpdb->query( "CREATE TABLE wp_tkv_item (id INT UNSIGNED NOT NULL PRIMARY KEY, order_id INT UNSIGNED NOT NULL, qty INT, KEY order_id (order_id), FOREIGN KEY (order_id) REFERENCES wp_tkv_order (id) ON DELETE CASCADE, CONSTRAINT tkv_qty CHECK (qty > 0)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" );
+$wpdb->insert( 'wp_tkv_order', array( 'id' => 1, 'note' => $quote ) );
+$wpdb->insert( 'wp_tkv_order', array( 'id' => 2, 'parent' => 1, 'note' => 'second' ) );
+$wpdb->insert( 'wp_tkv_customer', array( 'order_id' => 1, 'name' => 'original' ) );
+$wpdb->insert( 'wp_tkv_item', array( 'id' => 1, 'order_id' => 2, 'qty' => 3 ) );
+c( 'fixtures written', $wpdb->last_error, '' );
+
+$tables = array( 'wp_tkv_order', 'wp_tkv_customer', 'wp_tkv_item' );
+$expect = array_map( 'foreign_keys_of', $tables );
+c( 'fixtures have their keys', array_map( 'count', $expect ), array( 1, 1, 1 ) );
+
+$fk    = make_dump( 'with foreign keys' );
+$fk_id = backup_id_for( $fk['file'] );
+
+// A table the backup knows nothing about, tied to one that will be replaced.
+$wpdb->query( 'CREATE TABLE wp_tkv_late (order_id INT UNSIGNED NOT NULL, CONSTRAINT fk_tkv_late FOREIGN KEY (order_id) REFERENCES wp_tkv_order (id)) ENGINE=InnoDB' );
+$wpdb->query( "UPDATE wp_tkv_customer SET name = 'changed'" );
+
+$state = function ( $label, $name ) use ( $tables, $expect ) {
+	global $wpdb;
+	c( "{$label}: value", $wpdb->get_var( 'SELECT name FROM wp_tkv_customer WHERE order_id = 1' ), $name );
+	c( "{$label}: keys keep their names and targets", array_map( 'foreign_keys_of', $tables ), $expect );
+	c( "{$label}: a later table still points at the live one", foreign_keys_of( 'wp_tkv_late' ), array( 'fk_tkv_late' => 'wp_tkv_order' ) );
+	c( "{$label}: checks are on again", (int) $wpdb->get_var( 'SELECT @@SESSION.foreign_key_checks' ), 1 );
+	$wpdb->suppress_errors( true );
+	c( "{$label}: the key is enforced", $wpdb->insert( 'wp_tkv_customer', array( 'order_id' => 99, 'name' => 'orphan' ) ), false );
+	c( "{$label}: the check constraint is enforced", $wpdb->insert( 'wp_tkv_item', array( 'id' => 9, 'order_id' => 1, 'qty' => -1 ) ), false );
+	$wpdb->suppress_errors( false );
+};
+
+$run  = TKVault_DB_Restore::start( $fk_id, true );
+$snap = drive( $run['id'] );
+c( 'restore completed', $snap['status'] . ( 'complete' === $snap['status'] ? '' : ': ' . $snap['message'] ), 'complete' );
+c( 'nothing to warn about the keys', count( preg_grep( '/foreign keys/', $snap['state']['warnings'] ) ), 0 );
+$state( 'restored', 'original' );
+c( 'text that quotes SQL is unchanged', $wpdb->get_var( 'SELECT note FROM wp_tkv_order WHERE id = 1' ), $quote );
+c( 'the displaced copies hold no keys', array_map( 'foreign_keys_of', array( 'wp_tkv_order_tkvold', 'wp_tkv_customer_tkvold', 'wp_tkv_item_tkvold' ) ), array( array(), array(), array() ) );
+
+c( 'undo succeeded', TKVault_DB_Restore::undo(), true );
+$state( 'undone', 'changed' );
+c( 'undo left nothing behind', tkv_temp_table_count( 'wp\_tkv\_%\_undone' ) + tkv_temp_table_count( 'wp\_tkv\_%\_tkvold' ), 0 );
+
+// Twice in a row: the second one has to get past the copies of the first.
+foreach ( array( 1, 2 ) as $round ) {
+	$run  = TKVault_DB_Restore::start( $fk_id, true );
+	$snap = drive( $run['id'] );
+	c( "restore {$round} completed", $snap['status'], 'complete' );
+}
+$state( 'restored twice', 'original' );
+
+$olds = (array) get_option( TKVault_DB_Restore::OPTION_OLD_TABLES, array() );
+foreach ( $olds as $i => $entry ) {
+	$olds[ $i ]['created'] = time() - ( 40 * DAY_IN_SECONDS );
+}
+update_option( TKVault_DB_Restore::OPTION_OLD_TABLES, $olds, false );
+TKVault_DB_Restore::drop_expired_old_tables();
+c( 'expired copies dropped', tkv_temp_table_count( 'wp\_tkv\_%\_tkvold' ), 0 );
+$state( 'after expiry', 'original' );
+
+/* ================================================================= */
+echo "\n=== 16. a refused statement says why ===\n";
+$hook = function ( $batch ) {
+	global $wpdb;
+	// Stand in the way of one of the temporary tables.
+	$wpdb->query( 'DROP VIEW IF EXISTS tkvaulttmp_wp_tkv_order' );
+	$wpdb->query( 'CREATE VIEW tkvaulttmp_wp_tkv_order AS SELECT 1 AS one' );
+	return $batch;
+};
+add_filter( 'tkvault_restore_batch', $hook );
+$run  = TKVault_DB_Restore::start( $fk_id, true );
+$snap = drive( $run['id'] );
+remove_filter( 'tkvault_restore_batch', $hook );
+$wpdb->query( 'DROP VIEW IF EXISTS tkvaulttmp_wp_tkv_order' );
+c( 'restore failed', $snap['status'], 'failed' );
+c( 'the message holds the database error', 1 === preg_match( '/rejected: \S/', $snap['message'] ), true );
+tkv_info( $snap['message'] );
+c( 'no temporary tables left', tkv_temp_table_count( 'tkvaulttmp\_%' ), 0 );
+
+drop_fk_fixtures();
+
+/* ================================================================= */
 echo "\n=== cleanup ===\n";
 $wpdb->query( 'DROP TABLE IF EXISTS wp_tkv_data' );
 $wpdb->query( "DELETE FROM {$wpdb->prefix}tkvault_backups WHERE note IN ('tampered','bad manifest','truncated','prefix')" );

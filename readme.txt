@@ -2,8 +2,8 @@
 Contributors: yoshiromoriyama
 Tags: backup, restore, database, files, wp-cli
 Requires at least: 6.0
-Tested up to: 7.1
-Stable tag: 1.2.0
+Tested up to: 7.2
+Stable tag: 1.2.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -71,6 +71,12 @@ Yes. File backups are zipped after the fact, and the maintenance window is kept 
 
 == Changelog ==
 
+= 1.2.1 =
+* Fixed: a database restore failed on any site with a table that has a foreign key, such as those of Download Monitor or WooCommerce. The site was left as it was, but the backup could not be used. Backups already taken can now be restored.
+* Fixed: foreign keys keep their names and targets through a restore and an undo.
+* Fixed: when the database refuses a statement during a restore, the message now says why.
+* Fixed: text in posts that quotes SQL with a REFERENCES clause was altered by a restore.
+
 = 1.2.0 =
 * Automatic backups now run at a time of day you choose, instead of at whatever time the setting was saved.
 * The dashboard links straight to the schedule, so it is no longer a screen that reports "Not scheduled" and offers no way to change it.
@@ -83,6 +89,9 @@ Yes. File backups are zipped after the fact, and the maintenance window is kept 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.2.1 =
+Database restores failed on sites with foreign keys, including those running WooCommerce. Update before you need a restore.
 
 = 1.2.0 =
 Scheduled backups can be given a start time, so they can be moved off the middle of the working day.

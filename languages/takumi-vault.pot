@@ -2,40 +2,40 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Takumi Vault - Backup & Restore Manager 1.2.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/takumi-vault\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-12T00:39:24+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-25T20:13:24+00:00\n"
+"Project-Id-Version: Takumi Vault - Backup & Restore Manager 1.2.1\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/takumi-vault\n"
 "X-Domain: takumi-vault\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: takumi-vault.php
+#: takumi-vault.php:3
 msgid "Takumi Vault - Backup & Restore Manager"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: takumi-vault.php
+#: takumi-vault.php:4
 msgid "https://github.com/moriyama-dev/takumi-vault"
 msgstr ""
 
 #. Description of the plugin
-#: takumi-vault.php
+#: takumi-vault.php:5
 msgid "A clean, client-friendly backup & restore manager for WordPress. Back up your database and files, and restore them with a single click."
 msgstr ""
 
 #. Author of the plugin
-#: takumi-vault.php
+#: takumi-vault.php:7
 msgid "Yoshiro Moriyama (Takumi Web Services)"
 msgstr ""
 
 #. Author URI of the plugin
-#: takumi-vault.php
+#: takumi-vault.php:8
 msgid "https://takumi.ca"
 msgstr ""
 
@@ -97,7 +97,7 @@ msgstr ""
 #: admin/views/backup-list.php:90
 #: admin/views/backup-list.php:102
 #: admin/views/dashboard.php:109
-#: admin/views/preflight.php:97
+#: admin/viewsreflight.php:97
 msgid "Cancel"
 msgstr ""
 
@@ -213,93 +213,93 @@ msgstr ""
 msgid "Start backup"
 msgstr ""
 
-#: admin/views/preflight.php:15
+#: admin/viewsreflight.php:15
 msgid "OK"
 msgstr ""
 
-#: admin/views/preflight.php:16
+#: admin/viewsreflight.php:16
 msgid "Falls back"
 msgstr ""
 
-#: admin/views/preflight.php:17
+#: admin/viewsreflight.php:17
 msgid "Worth checking"
 msgstr ""
 
-#: admin/views/preflight.php:18
+#: admin/viewsreflight.php:18
 msgid "Blocks backups"
 msgstr ""
 
-#: admin/views/preflight.php:22
+#: admin/viewsreflight.php:22
 #: includes/class-tkvault-admin.php:243
 #: includes/class-tkvault-admin.php:244
 msgid "Diagnostics"
 msgstr ""
 
-#: admin/views/preflight.php:25
+#: admin/viewsreflight.php:25
 msgid "A missing feature is not usually a problem: Takumi Vault switches to another way of doing the same job. Only the rows marked as blocking will stop a backup from starting."
 msgstr ""
 
 #. translators: %d: number of blocking problems
-#: admin/views/preflight.php:34
+#: admin/viewsreflight.php:34
 #, php-format
 msgid "%d problem must be resolved before backups can run."
 msgid_plural "%d problems must be resolved before backups can run."
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/views/preflight.php:42
+#: admin/viewsreflight.php:42
 msgid "Nothing is blocking backups."
 msgstr ""
 
-#: admin/views/preflight.php:49
+#: admin/viewsreflight.php:49
 msgid "Check"
 msgstr ""
 
-#: admin/views/preflight.php:50
+#: admin/viewsreflight.php:50
 msgid "Result"
 msgstr ""
 
-#: admin/views/preflight.php:51
+#: admin/viewsreflight.php:51
 msgid "Detail"
 msgstr ""
 
-#: admin/views/preflight.php:69
+#: admin/viewsreflight.php:69
 msgid "Public exposure check"
 msgstr ""
 
-#: admin/views/preflight.php:71
+#: admin/viewsreflight.php:71
 msgid "Takumi Vault writes a file with a random name into the backup directory and then tries to download it over HTTP. If the download succeeds, the directory is definitely reachable from the web and backups will not be written there."
 msgstr ""
 
-#: admin/views/preflight.php:74
+#: admin/viewsreflight.php:74
 msgid "The result is not symmetrical."
 msgstr ""
 
-#: admin/views/preflight.php:75
+#: admin/viewsreflight.php:75
 msgid "A successful download proves the directory is exposed. A failed one only means this particular attempt did not reach it: behind a reverse proxy, a CDN or an aliased document root the guessed URL can be wrong while the directory is still served. That is why the directory name is randomised and the deny rules are written even when the check comes back clean."
 msgstr ""
 
-#: admin/views/preflight.php:78
+#: admin/viewsreflight.php:78
 msgid "The check is repeated weekly, before every backup, after a plugin update, and whenever the site address changes. A site that was safe at install time can stop being safe later."
 msgstr ""
 
-#: admin/views/preflight.php:82
+#: admin/viewsreflight.php:82
 msgid "Run the check now"
 msgstr ""
 
-#: admin/views/preflight.php:86
+#: admin/viewsreflight.php:86
 msgid "Background processing self-test"
 msgstr ""
 
-#: admin/views/preflight.php:88
+#: admin/viewsreflight.php:88
 msgid "Backups are too big for one request, so they are split into chunks that hand over to each other. This runs a job that does nothing but count, to confirm the mechanism completes on this host."
 msgstr ""
 
-#: admin/views/preflight.php:91
+#: admin/viewsreflight.php:91
 msgid "If loopback requests are blocked, the job advances while this page is open instead. Either way it should reach 100%."
 msgstr ""
 
-#: admin/views/preflight.php:96
+#: admin/viewsreflight.php:96
 #: includes/class-tkvault-admin.php:296
 msgid "Run self-test"
 msgstr ""
@@ -436,8 +436,8 @@ msgstr ""
 
 #: includes/class-tkvault-admin.php:107
 #: includes/class-tkvault-admin.php:340
-#: includes/class-tkvault-db-restore.php:61
-#: includes/class-tkvault-db-restore.php:97
+#: includes/class-tkvault-db-restore.php:62
+#: includes/class-tkvault-db-restore.php:98
 #: includes/class-tkvault-file-restore.php:56
 #: includes/class-tkvault-file-restore.php:105
 msgid "That backup does not exist."
@@ -693,121 +693,127 @@ msgstr ""
 msgid "Could not append to the dump file."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:68
+#: includes/class-tkvault-db-restore.php:69
 msgid "The backup file is missing from the destination."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:105
-#: includes/class-tkvault-db-restore.php:233
+#: includes/class-tkvault-db-restore.php:106
+#: includes/class-tkvault-db-restore.php:234
 #: includes/class-tkvault-file-restore.php:84
 msgid "This backup has no manifest, so it cannot be verified before restoring."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:110
+#: includes/class-tkvault-db-restore.php:111
 msgid "The manifest for this backup could not be read."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:121
+#: includes/class-tkvault-db-restore.php:122
 msgid "The archive for this backup is missing."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:176
+#: includes/class-tkvault-db-restore.php:177
 msgid "The backup manifest does not match its own checksum. Refusing to restore from it."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:186
+#: includes/class-tkvault-db-restore.php:187
 msgid "The manifest does not describe this archive."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:189
+#: includes/class-tkvault-db-restore.php:190
 msgid "The archive does not match the checksum recorded when it was created. It is damaged or was modified."
 msgstr ""
 
 #. translators: 1: prefix in the backup, 2: prefix of this site
-#: includes/class-tkvault-db-restore.php:199
+#: includes/class-tkvault-db-restore.php:200
 #, php-format
 msgid "This backup was taken from a site using the table prefix %1$s, but this site uses %2$s. Restoring across prefixes is not supported."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:238
+#: includes/class-tkvault-db-restore.php:239
 msgid "The backup manifest could not be read."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:284
+#: includes/class-tkvault-db-restore.php:285
 msgid "The archive has no end marker, so it was truncated before it finished being written. Refusing to restore a partial dump."
 msgstr ""
 
 #. translators: 1: tables found, 2: tables expected
-#: includes/class-tkvault-db-restore.php:292
+#: includes/class-tkvault-db-restore.php:293
 #, php-format
 msgid "The archive contains %1$s tables but the manifest describes %2$s. Refusing to restore."
 msgstr ""
 
 #. translators: 1: largest statement size, 2: server limit
-#: includes/class-tkvault-db-restore.php:304
+#: includes/class-tkvault-db-restore.php:305
 #, php-format
 msgid "The archive contains a statement of %1$s bytes, larger than this server accepts (%2$s). It would fail part way through."
 msgstr ""
 
 #. translators: %s: estimated space needed, human readable
-#: includes/class-tkvault-db-restore.php:376
+#: includes/class-tkvault-db-restore.php:377
 #, php-format
 msgid "Free space cannot be measured on this host. The restore needs roughly %s while both copies exist. Confirm you have that available and start again."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:381
+#: includes/class-tkvault-db-restore.php:382
 msgid "Free space could not be verified before restoring."
 msgstr ""
 
 #. translators: 1: space needed, 2: space available
-#: includes/class-tkvault-db-restore.php:386
+#: includes/class-tkvault-db-restore.php:387
 #, php-format
 msgid "Not enough room to restore: about %1$s is needed while the old and new copies both exist, and %2$s is free."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:396
+#: includes/class-tkvault-db-restore.php:397
 msgid "Space was checked against the WordPress filesystem, which may not be where the database is stored."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:422
+#: includes/class-tkvault-db-restore.php:423
 msgid "Automatic safety copy taken before a restore"
 msgstr ""
 
 #. translators: 1: database error, 2: first part of the failing statement
-#: includes/class-tkvault-db-restore.php:547
+#: includes/class-tkvault-db-restore.php:555
 #, php-format
 msgid "The restore stopped on a statement the database rejected: %1$s (%2$s). Nothing was changed; the temporary tables have been removed."
 msgstr ""
 
 #. translators: %s: table name
-#: includes/class-tkvault-db-restore.php:623
+#: includes/class-tkvault-db-restore.php:840
 #, php-format
 msgid "Refusing to run a statement that targets %s instead of a temporary table. This is a bug; nothing was changed."
 msgstr ""
 
 #. translators: %s: table name
-#: includes/class-tkvault-db-restore.php:650
+#: includes/class-tkvault-db-restore.php:870
 #, php-format
 msgid "The imported copy of %s is missing, so the swap was not attempted."
 msgstr ""
 
 #. translators: %s: database error
-#: includes/class-tkvault-db-restore.php:685
+#: includes/class-tkvault-db-restore.php:908
 #, php-format
 msgid "The swap failed and was rolled back: %s. The site is unchanged."
 msgstr ""
 
+#. translators: %s: comma-separated table names
+#: includes/class-tkvault-db-restore.php:954
+#, php-format
+msgid "The data was restored, but the foreign keys of these tables could not be put back: %s. The site works without them; the plugin they belong to may need to be reactivated."
+msgstr ""
+
 #. translators: 1: address stored in the backup, 2: address of this site
-#: includes/class-tkvault-db-restore.php:724
+#: includes/class-tkvault-db-restore.php:968
 #, php-format
 msgid "The backup was taken at %1$s. The site address has been kept as %2$s so this install stays reachable, but URLs stored inside posts and options still point at the old address."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:784
+#: includes/class-tkvault-db-restore.php:1032
 msgid "There is no restore to undo."
 msgstr ""
 
-#: includes/class-tkvault-db-restore.php:808
+#: includes/class-tkvault-db-restore.php:1058
 msgid "None of the saved copies are still there, so the restore cannot be undone."
 msgstr ""
 
