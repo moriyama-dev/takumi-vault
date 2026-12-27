@@ -32,6 +32,7 @@ rsync -a \
 	--exclude 'bin/' \
 	--exclude 'tests/' \
 	--exclude 'dist/' \
+	--exclude 'docs/' \
 	--exclude 'node_modules/' \
 	--exclude '*.md' \
 	--exclude 'languages/*.po' \
